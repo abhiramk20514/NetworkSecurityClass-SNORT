@@ -1,0 +1,190 @@
+# /etc/snort/rules/local.rules - Snort2/2.9 compatible
+#phase -1 
+# EICAR - detect EICAR in HTTP client body on dest port 8080
+alert tcp any any -> any 8080 ( \
+    msg:"POLICY-OTHER EICAR test file detected (HTTP client body)"; \
+    flow:established,to_server; \
+    content:"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"; \
+    http_client_body; \
+    nocase; \
+    sid:1000001; \
+    rev:4; \
+)
+
+# SSH brute-force (server response contains authentication failure text)
+alert tcp any 22 -> any any ( \
+    msg:"ATTACK-RESPONSE SSH Brute Force Attempt - authentication failed"; \
+    flow:established,from_server; \
+    content:"Authentication failed"; \
+    nocase; \
+    detection_filter:track by_src, count 5, seconds 60; \
+    classtype:attempted-admin; \
+    sid:1000003; \
+    rev:4; \
+)
+
+
+
+# -----------------------
+# Temporary fallback raw EICAR match for demos (comment out or remove after testing)
+alert tcp any any -> any any ( \
+    msg:"TEST EICAR raw match (TEMP)"; \
+    content:"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"; \
+    sid:1999999; \
+    rev:2; \
+)
+
+
+# DDoS: SYN flood detector (lab/demo threshold)
+# Alerts when many SYNs are seen from a single source within a short time.
+alert tcp any any -> any any ( \
+    msg:"DDOS-SYN Possible SYN flood - many SYNs from single host"; \
+    flags:S; \
+    threshold:type both, track by_src, count 25, seconds 10; \
+    classtype:attempted-dos; \
+    sid:1000201; \
+    rev:1; \
+)
+
+# -----------------------
+# DDoS: UDP flood detector (lab/demo threshold)
+# Alerts when a large number of UDP packets are observed from one source.
+alert udp any any -> any any ( \
+    msg:"DDOS-UDP Possible UDP flood - many UDP packets from single host"; \
+    threshold:type both, track by_src, count 80, seconds 10; \
+    classtype:attempted-dos; \
+    sid:1000202; \
+    rev:1; \
+)
+
+# -----------------------
+# DDoS: HTTP GET flood detector (many GETs to port 80 from same source)
+# Uses detection_filter to count GET requests per source in a short window.
+alert tcp any any -> any 80 ( \
+    msg:"DDOS-HTTP High rate of GET requests (possible HTTP flood)"; \
+    flow:established,to_server; \
+    content:"GET "; http_method; \
+    detection_filter:track by_src, count 60, seconds 10; \
+    classtype:attempted-dos; \
+    sid:1000203; \
+    rev:1; \
+)
+
+
+
+# ======================
+# Malware C2 Beacon Rule
+# ======================
+alert tcp any any -> any 8080 ( \
+    msg:"MALWARE-C2 Known Command & Control Domain (HTTP Host Header)"; \
+    flow:established,to_server; \
+    content:"Host:"; http_header; \
+    content:"bad-guy-c2-server.example.com"; nocase; \
+    classtype:trojan-activity; \
+    sid:1000004; rev:10; \
+)
+
+# ==========================
+# Ransomware Note Detection
+# ==========================
+alert tcp any any -> any 445 ( \
+    msg:"RANSOMWARE - Detected possible ransom note transfer (README_FOR_DECRYPT.txt)"; \
+    flow:established,to_server; \
+    content:"README_FOR_DECRYPT.txt"; nocase; \
+    file_data; \
+    classtype:trojan-activity; \
+    sid:1000005; rev:8; \
+)
+
+
+# RULE 4: RANSOMWARE (WannaCry Killswitch)
+# This rule detects a DNS query for the WannaCry killswitch domain
+alert udp $HOME_NET any -> any 53 ( \
+  msg:"RANSOMWARE WannaCry Killswitch DNS Query"; \
+  content:"|01 00 00 01 00 00 00 00 00 00|"; \
+  content:"iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea"; \
+  nocase; \
+  classtype:trojan-activity; \
+  sid:1000008; \
+  rev:1; \
+)
+
+
+
+# RULE 4: WannaCry SMB exploit (FIXED: depth 8 -> 9)
+alert tcp any any -> any 445 ( \
+  msg:"ET EXPLOIT WannaCry SMB Exploit Attempt (EternalBlue)"; \
+  flow:established,to_server; \
+  content:"|FF|SMB|73 00 00 00 00|"; depth:9; \
+  content:"|00 00 00 00|"; within:4; distance:32; \
+  sid:1000204; \
+  rev:1; \
+)
+
+# RULE 5: WannaCry kill switch (FIXED: Correct DNS format)
+alert udp $HOME_NET any -> any 53 ( \
+  msg:"ET MALWARE WannaCry Kill Switch Domain Query"; \
+  content:"|01 00 00 01 00 00 00 00 00 00|"; \
+  content:"iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea"; \
+  nocase; \
+  classtype:trojan-activity; \
+  sid:1000205; \
+  rev:1; \
+)
+
+# RULE 6: WannaCry ransom note (FIXED: Removed 'file_data')
+alert tcp any any -> any 445 ( \
+  msg:"ET TROJAN WannaCry Ransomware Note - @WanaDecryptor@.txt"; \
+  flow:established,to_server; \
+  content:"@WanaDecryptor@.txt"; \
+  nocase; \
+  sid:1000206; \
+  rev:1; \
+)
+
+
+# ===== RANSOMWARE =====
+# Detects a "LockBit" ransom note filename sent over any port
+alert tcp $HOME_NET any -> $HOME_NET any ( \
+  msg:"RANSOMWARE - LockBit Ransomware Note"; \
+  flow:to_server,established; \
+  content:"Restore-My-Files.txt"; nocase; \
+  classtype:trojan-activity; sid:1000304; rev:1; )
+
+# Detects a "REvil" ransom note filename sent over any port
+alert tcp $HOME_NET any -> $HOME_NET any ( \
+  msg:"RANSOMWARE - REvil/Sodinokibi Activity"; \
+  flow:to_server,established; \
+  content:"HELP_DECRYPT"; nocase; \
+  classtype:trojan-activity; sid:1000305; rev:1; )
+
+# ===== MALWARE C2 & BEACONING =====
+# Detects a simulated "Cobalt Strike" beacon
+alert tcp $HOME_NET any -> $HOME_NET 4444 ( \
+  msg:"MALWARE C2 - Cobalt Strike Beacon Detected"; \
+  flow:to_server,established; \
+  content:"|00 00 00 01 00 00 00 01|"; depth:8; \
+  classtype:trojan-activity; sid:1000301; rev:1; )
+
+# Detects a simple "Emotet" check-in (port 8080 to bypass HTTP inspector)
+alert tcp $HOME_NET any -> $HOME_NET 8080 ( \
+  msg:"MALWARE C2 - Emotet Banking Trojan Communication"; \
+  flow:to_server,established; \
+  content:"Host|3a| c2-malware.ga"; nocase; \
+  classtype:trojan-activity; sid:1000303; rev:1; )
+
+# ===== TROJAN & SPYWARE =====
+# Detects a "Keylogger" exfiltrating data over port 25 (SMTP)
+alert tcp $HOME_NET any -> $HOME_NET 25 ( \
+  msg:"SPYWARE - Keylogger Data Exfiltration Attempt"; \
+  flow:established,to_server; \
+  content:"Subject: Logs"; nocase; \
+  classtype:trojan-activity; sid:1000306; rev:1; )
+
+# ===== EXPLOIT KIT DETECTION =====
+# Detects an "Angler" exploit kit string
+alert tcp $HOME_NET any -> $HOME_NET 8080 ( \
+  msg:"EXPLOIT KIT - Angler EK Landing Page Detection"; \
+  flow:established,to_server; \
+  content:"Angler"; nocase; \
+  classtype:trojan-activity; sid:1000308; rev:1; )

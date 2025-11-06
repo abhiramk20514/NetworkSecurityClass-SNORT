@@ -1,0 +1,76 @@
+1. FAKE SSH ATTEMPT 
+
+ssh fakeuser@TARGET
+
+
+
+2. EICAR ANTIVIRUS TESTING FILE
+
+# on Snort (Ubuntu)
+
+cat > post_server.py <<'PY'
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get('content-length',0))
+        body = self.rfile.read(length)
+        print("POST body:", body)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+if __name__ == '__main__':
+    HTTPServer(('', 8080), H).serve_forever()
+PY
+python3 /tmp/post_server.py &
+
+
+ip -o -4 addr show <INTERFACE> | awk '{print $4}'
+
+On Attacker:
+
+printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > ~/eicar.txt
+wc -c ~/eicar.txt
+curl -v --data-binary @/home/kali/eicar.txt http://<IP_OF_SNORT>:8080/upload 
+
+
+
+3. MALWARE:
+
+
+MAL.SH IS IN GITHUB REPO
+
+ON ATTACKER MACHINE
+BASH RUN MAL.SH
+
+./mal.sh 
+
+
+4. RANSOMWARE:
+
+WANNACRY RANSOMWARE DNS QUERY
+
+nslookup iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea.com
+
+WannaCry txt
+
+echo "@WanaDecryptor@.txt" | nc -w 1 <IP_OF_SNORT> 445
+
+
+SMB EXPLOIT
+
+
+echo -e "\xFFSMB\x73\x00\x00\x00\x00" | nc -w 1 <IP_OF_SNORT> 445
+
+
+
+5. DDOS:
+
+
+sudo hping3 -2 -c 100 -i u100 <IP_OF_SNORT>
+
+
+
+6. SYN FLOOD:
+
+for i in {1..100}; do curl -s http://<IP_OF_SNORT>/ & done
+
